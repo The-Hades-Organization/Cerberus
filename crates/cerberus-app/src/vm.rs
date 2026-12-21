@@ -1,18 +1,21 @@
 //! View-model do app: linhas, tons e contagens das telas, sem janela nem I/O.
 
-use cerberus_core::modelo::{Cabeca, Dict, Modo, now_iso};
+use cerberus_core::modelo::{Cabeca, Dict, Modo, Tipo, now_iso};
 use cerberus_core::registro::Guarda;
 use hades_ui::Tone;
 use hades_ui::icons::IconName;
 use serde_json::Value;
 
 mod acoes;
+mod painel;
 pub use acoes::*;
+pub use painel::*;
 
 /// Telas do trilho (`design/cerberus.html`); "Testar guarda" é o "Ensaio" do HTML (decisão 5 da F4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tela {
     Vereditos,
+    Cabecas,
     Guardas,
     Modos,
     Excecoes,
@@ -21,8 +24,9 @@ pub enum Tela {
 }
 
 impl Tela {
-    pub const TODAS: [Tela; 6] = [
+    pub const TODAS: [Tela; 7] = [
         Tela::Vereditos,
+        Tela::Cabecas,
         Tela::Guardas,
         Tela::Modos,
         Tela::Excecoes,
@@ -33,6 +37,7 @@ impl Tela {
     pub const fn rotulo(self) -> &'static str {
         match self {
             Tela::Vereditos => "Vereditos",
+            Tela::Cabecas => "Cabeças",
             Tela::Guardas => "Guardas",
             Tela::Modos => "Modos",
             Tela::Excecoes => "Exceções",
@@ -44,6 +49,7 @@ impl Tela {
     pub const fn icone(self) -> IconName {
         match self {
             Tela::Vereditos => IconName::Scale,
+            Tela::Cabecas => IconName::LayoutDashboard,
             Tela::Guardas => IconName::Guarda,
             Tela::Modos => IconName::ToggleRight,
             Tela::Excecoes => IconName::ShieldOff,
@@ -56,6 +62,7 @@ impl Tela {
     pub const fn id(self) -> &'static str {
         match self {
             Tela::Vereditos => "vereditos",
+            Tela::Cabecas => "cabecas",
             Tela::Guardas => "guardas",
             Tela::Modos => "modos",
             Tela::Excecoes => "excecoes",
@@ -68,6 +75,7 @@ impl Tela {
     pub fn de_nome(nome: &str) -> Option<Tela> {
         match nome {
             "vereditos" => Some(Tela::Vereditos),
+            "cabecas" => Some(Tela::Cabecas),
             "guardas" => Some(Tela::Guardas),
             "modos" => Some(Tela::Modos),
             "excecoes" => Some(Tela::Excecoes),
@@ -82,7 +90,7 @@ impl Tela {
     }
 }
 
-/// Atalho de teclado: `1` a `6` trocam de tela, na ordem do trilho; com um campo de texto focado a tecla é do campo.
+/// Atalho de teclado: `1` a `7` trocam de tela, na ordem do trilho; com um campo de texto focado a tecla é do campo.
 pub fn tela_da_tecla(tecla: &str, campo_focado: bool) -> Option<Tela> {
     if campo_focado {
         return None;
@@ -140,41 +148,115 @@ pub fn texto<'a>(r: &'a Dict, chave: &str) -> &'a str {
     r.get(chave).and_then(Value::as_str).unwrap_or("")
 }
 
-/// Filtro da tela Vereditos.
+/// Os efeitos na ordem do filtro do histórico (`CB_EFFECT`, `kit/panel/ui/pages/cerberus.tsx:241`).
+pub const EFEITOS: [&str; 4] = ["ok", "aviso", "barra", "liberado"];
+
+/// Filtro do histórico da tela Vereditos, como o da página web (`pages/cerberus.tsx:421-437`): por cabeça e por
+/// efeito, os dois opcionais. O efeito é o gravado (o resultado depois do modo e das exceções).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Filtro {
-    #[default]
-    Todos,
-    Barrados,
-    Avisos,
+pub struct Filtro {
+    pub cabeca: Option<Cabeca>,
+    pub efeito: Option<&'static str>,
 }
 
 impl Filtro {
-    pub const TODOS: [Filtro; 3] = [Filtro::Todos, Filtro::Barrados, Filtro::Avisos];
+    pub const TODOS: Filtro = Filtro {
+        cabeca: None,
+        efeito: None,
+    };
 
-    pub fn rotulo(self) -> &'static str {
-        match self {
-            Filtro::Todos => "Todos",
-            Filtro::Barrados => "Barrados",
-            Filtro::Avisos => "Avisos",
-        }
-    }
-
-    pub fn indice(self) -> usize {
-        Filtro::TODOS.iter().position(|f| *f == self).unwrap_or(0)
-    }
-
-    pub fn de_indice(i: usize) -> Filtro {
-        Filtro::TODOS.get(i).copied().unwrap_or_default()
-    }
-
-    /// O filtro olha o efeito gravado (o resultado depois do modo e das exceções).
     pub fn aceita(self, registro: &Dict) -> bool {
-        match self {
-            Filtro::Todos => true,
-            Filtro::Barrados => texto(registro, "efeito") == "barra",
-            Filtro::Avisos => texto(registro, "efeito") == "aviso",
+        self.cabeca
+            .is_none_or(|c| texto(registro, "cabeca") == c.as_str())
+            && self.efeito.is_none_or(|e| texto(registro, "efeito") == e)
+    }
+
+    pub fn com_efeito(self, efeito: Option<&'static str>) -> Filtro {
+        Filtro { efeito, ..self }
+    }
+
+    pub fn ativo(self) -> bool {
+        self != Filtro::TODOS
+    }
+
+    /// Posição da cabeça no seletor: 0 é "Todas".
+    pub fn indice_da_cabeca(self) -> usize {
+        self.cabeca
+            .and_then(|c| CABECAS.iter().position(|x| *x == c))
+            .map_or(0, |i| i + 1)
+    }
+
+    /// Posição do efeito no seletor: 0 é "Todos".
+    pub fn indice_do_efeito(self) -> usize {
+        self.efeito
+            .and_then(|e| EFEITOS.iter().position(|x| *x == e))
+            .map_or(0, |i| i + 1)
+    }
+
+    pub fn com_indice_da_cabeca(self, i: usize) -> Filtro {
+        Filtro {
+            cabeca: i.checked_sub(1).and_then(|i| CABECAS.get(i).copied()),
+            ..self
         }
+    }
+
+    pub fn com_indice_do_efeito(self, i: usize) -> Filtro {
+        self.com_efeito(i.checked_sub(1).and_then(|i| EFEITOS.get(i).copied()))
+    }
+}
+
+fn com_contagem(rotulo: &str, n: usize) -> String {
+    format!("{rotulo} {n}")
+}
+
+fn maiuscula(texto: &str) -> String {
+    let mut c = texto.chars();
+    c.next()
+        .map(|p| p.to_uppercase().chain(c).collect())
+        .unwrap_or_default()
+}
+
+/// Opções do seletor de cabeça: "Todas" e cada cabeça com quantos vereditos tem no histórico.
+pub fn opcoes_de_cabeca(historico: &[Dict]) -> Vec<String> {
+    let mut opcoes = vec!["Todas".to_owned()];
+    opcoes.extend(CABECAS.iter().map(|c| {
+        let n = historico
+            .iter()
+            .filter(|r| texto(r, "cabeca") == c.as_str())
+            .count();
+        com_contagem(c.nome(), n)
+    }));
+    opcoes
+}
+
+/// Opções do seletor de efeito: "Todos" e cada efeito, com o rótulo da coluna Veredito e a contagem no histórico.
+pub fn opcoes_de_efeito(historico: &[Dict]) -> Vec<String> {
+    let mut opcoes = vec!["Todos".to_owned()];
+    opcoes.extend(EFEITOS.iter().map(|e| {
+        let n = historico
+            .iter()
+            .filter(|r| texto(r, "efeito") == *e)
+            .count();
+        com_contagem(&maiuscula(veredito(e).0), n)
+    }));
+    opcoes
+}
+
+/// Linhas do histórico por vez (`CB_PAGE`, `pages/cerberus.tsx:245`).
+pub const PAGINA: usize = 50;
+
+/// Texto do botão que mostra mais linhas, quando há mais que `mostradas`.
+pub fn mostrar_mais(total: usize, mostradas: usize) -> Option<String> {
+    let resto = total.checked_sub(mostradas).filter(|r| *r > 0)?;
+    Some(format!("Mostrar mais {} de {resto}", resto.min(PAGINA)))
+}
+
+/// Texto da tabela vazia: sem histórico ou sem nada no filtro.
+pub fn vazio_do_historico(historico: &[Dict]) -> &'static str {
+    if historico.is_empty() {
+        "Nenhum veredito ainda"
+    } else {
+        "Nenhum veredito com este filtro"
     }
 }
 
@@ -272,7 +354,7 @@ pub struct LinhaVeredito {
     pub cabeca: String,
     pub guarda: String,
     pub momento: String,
-    pub veredito: &'static str,
+    pub veredito: String,
     pub tom: Tone,
     pub evidencia: String,
 }
@@ -284,7 +366,7 @@ impl LinhaVeredito {
             self.cabeca.clone(),
             self.guarda.clone(),
             self.momento.clone(),
-            self.veredito.to_owned(),
+            self.veredito.clone(),
             self.evidencia.clone(),
         ]
     }
@@ -317,8 +399,21 @@ fn resumo_da_evidencia(registro: &Dict) -> String {
     }
 }
 
+/// Rótulo do efeito e, quando o modo ou uma exceção mudou o que a guarda disse, o resultado dela
+/// (`pages/cerberus.tsx:463`), curto para caber na coluna: `liberado (disse barra)`.
+pub fn rotulo_com_resultado(registro: &Dict) -> String {
+    let (efeito, resultado) = (texto(registro, "efeito"), texto(registro, "resultado"));
+    let rotulo = veredito(efeito).0;
+    if efeito != resultado && !resultado.is_empty() {
+        format!("{rotulo} (disse {resultado})")
+    } else {
+        rotulo.to_owned()
+    }
+}
+
 pub fn linha_veredito(registro: &Dict) -> LinhaVeredito {
-    let (veredito, tom) = veredito(texto(registro, "efeito"));
+    let tom = veredito(texto(registro, "efeito")).1;
+    let veredito = rotulo_com_resultado(registro);
     LinhaVeredito {
         hora: hora(texto(registro, "ts")),
         cabeca: nome_da_cabeca(texto(registro, "cabeca")),
@@ -438,37 +533,75 @@ pub fn inspecao(registro: &Dict) -> Inspecao {
     }
 }
 
-/// Uma linha da tela Guardas.
+/// Uma guarda na tela Guardas e na lista do cartão da cabeça, com o que a página web mostra dela
+/// (`GuardRow`, `pages/cerberus.tsx:319-336`): título, tipo, momentos, quem mantém a regra, descrição e origem.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LinhaGuarda {
     pub id: String,
+    /// Título do registro; sem ele, o id.
+    pub titulo: String,
     pub tipo: String,
+    /// `executa`, `emitida` ou `só regra escrita` (`CB_TYPE`).
+    pub tipo_rotulo: String,
     pub momentos: String,
     pub cmd: String,
+    /// `regra mantida pela <dono>`, só em regra escrita cujo dono é outra cabeça.
+    pub mantida_por: Option<String>,
+    pub descricao: Option<String>,
+    pub origem: Option<String>,
 }
 
-pub const COLUNAS_GUARDAS: [&str; 4] = ["Id", "Tipo", "Momentos", "Comando"];
+/// Rótulo do tipo da guarda (`CB_TYPE`, `pages/cerberus.tsx:243`).
+pub fn rotulo_do_tipo(tipo: Tipo) -> &'static str {
+    match tipo {
+        Tipo::Exec => "executa",
+        Tipo::Emitida => "emitida",
+        Tipo::Regra => "só regra escrita",
+        _ => "—",
+    }
+}
+
+fn texto_cheio(g: &Guarda, chave: &str) -> Option<String> {
+    g.texto(chave)
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(str::to_owned)
+}
+
+pub fn linha_guarda(g: &Guarda) -> LinhaGuarda {
+    LinhaGuarda {
+        id: g.id.clone(),
+        titulo: if g.titulo.trim().is_empty() {
+            g.id.clone()
+        } else {
+            g.titulo.clone()
+        },
+        tipo: g.tipo.as_str().to_owned(),
+        tipo_rotulo: rotulo_do_tipo(g.tipo).to_owned(),
+        momentos: g
+            .momentos
+            .iter()
+            .map(|m| m.as_str())
+            .collect::<Vec<_>>()
+            .join(", "),
+        cmd: if g.cmd.is_empty() {
+            "—".to_owned()
+        } else {
+            g.cmd.join(" ")
+        },
+        mantida_por: (g.tipo == Tipo::Regra && g.dono != g.cabeca)
+            .then(|| format!("regra mantida pela {}", g.dono.nome())),
+        descricao: texto_cheio(g, "descricao"),
+        origem: texto_cheio(g, "origem"),
+    }
+}
 
 /// As guardas de uma cabeça, na ordem do registro.
 pub fn guardas_da_cabeca(guardas: &[Guarda], cab: Cabeca) -> Vec<LinhaGuarda> {
     guardas
         .iter()
         .filter(|g| g.cabeca == cab)
-        .map(|g| LinhaGuarda {
-            id: g.id.clone(),
-            tipo: g.tipo.as_str().to_owned(),
-            momentos: g
-                .momentos
-                .iter()
-                .map(|m| m.as_str())
-                .collect::<Vec<_>>()
-                .join(", "),
-            cmd: if g.cmd.is_empty() {
-                "—".to_owned()
-            } else {
-                g.cmd.join(" ")
-            },
-        })
+        .map(linha_guarda)
         .collect()
 }
 

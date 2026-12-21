@@ -1,5 +1,6 @@
 //! `CerberusView`: casca (rail, status) e as telas Vereditos, Guardas e Modos; as de ação ficam nos submódulos.
 
+mod cabecas;
 mod config;
 pub mod embed;
 mod excecoes;
@@ -16,8 +17,8 @@ use gpui::{
 };
 use hades_core::Env;
 use hades_ui::components::{
-    Align, Button, Card, DataTable, EmptyState, Kpi, KpiStrip, MetaList, Page, PageHeader, Rail,
-    RailBrand, RailGroup, RailItem, Segmented, Skeleton, StatusBadge, StatusBar, TermBlock,
+    Button, ButtonKind, ButtonSize, Card, EmptyState, Kpi, KpiStrip, MetaList, Page, PageHeader,
+    Rail, RailBrand, RailGroup, RailItem, Segmented, Skeleton, StatusBadge, StatusBar, TermBlock,
 };
 use hades_ui::icons::IconName;
 use hades_ui::tokens::{FONT_HEADING, size, space};
@@ -27,7 +28,7 @@ use crate::config::{ConfigLocal, FonteDeConfig};
 use crate::service::{self, Dados};
 use tabela::TabelaTonada;
 
-use crate::vm::{self, CABECAS, COLUNAS_GUARDAS, COLUNAS_VEREDITOS, Filtro, Tarefa, Tela};
+use crate::vm::{self, CABECAS, COLUNAS_VEREDITOS, Filtro, Tarefa, Tela};
 
 const PERIODO_MS: u64 = 1000;
 const TIQUES_DADOS: u32 = 5;
@@ -40,7 +41,13 @@ pub struct CerberusView {
     dados: Option<Dados>,
     aviso: Option<String>,
     filtro: Filtro,
+    /// Linhas do histórico à mostra; volta a [`vm::PAGINA`] quando o filtro muda.
+    limite: usize,
     selecionado: Option<String>,
+    /// Lista de guardas aberta no cartão de cada cabeça (tela Cabeças), na ordem de [`CABECAS`].
+    guardas_abertas: [bool; 3],
+    /// Guarda da calibração da Vigília com a evidência inteira à mostra.
+    calibracao_aberta: Option<String>,
     foco: FocusHandle,
     tique: u32,
     t_dados: Tarefa,
@@ -66,7 +73,10 @@ impl CerberusView {
             dados: None,
             aviso: None,
             filtro: Filtro::default(),
+            limite: vm::PAGINA,
             selecionado: None,
+            guardas_abertas: [false; 3],
+            calibracao_aberta: None,
             foco,
             tique: 0,
             t_dados: Tarefa::default(),
@@ -155,6 +165,12 @@ impl CerberusView {
         vm::visiveis(self.historico(), self.filtro)
     }
 
+    /// Troca o filtro do histórico e volta à primeira página.
+    fn filtrar(&mut self, filtro: Filtro) {
+        self.filtro = filtro;
+        self.limite = vm::PAGINA;
+    }
+
     fn selecionar(&mut self, posicao: usize) {
         let visiveis = self.visiveis();
         if let Some(i) = visiveis.get(posicao) {
@@ -204,6 +220,7 @@ impl CerberusView {
                 "Consulta",
                 [
                     item(Tela::Vereditos),
+                    item(Tela::Cabecas),
                     item(Tela::Guardas),
                     item(Tela::Modos),
                 ],
@@ -263,10 +280,10 @@ impl CerberusView {
         let mut tabela = TabelaTonada::new(
             "tabela-vereditos",
             COLUNAS_VEREDITOS.iter().map(|n| SharedString::from(*n)),
-            "Nenhum veredito neste filtro",
+            vm::vazio_do_historico(self.historico()),
         );
         let hist = self.historico();
-        for i in visiveis {
+        for i in visiveis.iter().take(self.limite) {
             let linha = vm::linha_veredito(&hist[*i]);
             tabela = tabela.linha(
                 linha
@@ -352,15 +369,45 @@ impl CerberusView {
         let Some(d) = &self.dados else {
             return pagina.child(self.esqueleto("vereditos"));
         };
-        let entidade = cx.entity();
-        let filtro = Segmented::new("filtro", Filtro::TODOS.map(Filtro::rotulo))
-            .selected(self.filtro.indice())
+        let e_cab = cx.entity();
+        let por_cabeca = Segmented::new("filtro-cabeca", vm::opcoes_de_cabeca(&d.historico))
+            .selected(self.filtro.indice_da_cabeca())
             .on_select(move |i, _, cx| {
-                entidade.update(cx, |v, cx| {
-                    v.filtro = Filtro::de_indice(i);
+                e_cab.update(cx, |v, cx| {
+                    v.filtrar(v.filtro.com_indice_da_cabeca(i));
                     cx.notify();
                 });
             });
+        let e_ef = cx.entity();
+        let por_efeito = Segmented::new("filtro-efeito", vm::opcoes_de_efeito(&d.historico))
+            .selected(self.filtro.indice_do_efeito())
+            .on_select(move |i, _, cx| {
+                e_ef.update(cx, |v, cx| {
+                    v.filtrar(v.filtro.com_indice_do_efeito(i));
+                    cx.notify();
+                });
+            });
+        let mut filtros = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(space::MD))
+            .child(por_cabeca)
+            .child(por_efeito);
+        if self.filtro.ativo() {
+            let e_limpar = cx.entity();
+            filtros = filtros.child(
+                Button::new("limpar-filtros", "Limpar filtros")
+                    .kind(ButtonKind::Ghost)
+                    .size(ButtonSize::Xs)
+                    .on_click(move |_, _, cx| {
+                        e_limpar.update(cx, |v, cx| {
+                            v.filtrar(Filtro::TODOS);
+                            cx.notify();
+                        })
+                    }),
+            );
+        }
         let visiveis = self.visiveis();
         let corpo = div()
             .flex()
@@ -373,7 +420,18 @@ impl CerberusView {
                     .flex_col()
                     .flex_1()
                     .min_w_0()
-                    .child(self.tabela_dos_vereditos(&visiveis, cx)),
+                    .child(self.tabela_dos_vereditos(&visiveis, cx))
+                    .children(vm::mostrar_mais(visiveis.len(), self.limite).map(|rotulo| {
+                        let e = cx.entity();
+                        div().flex().justify_center().pt(px(space::SM)).child(
+                            Button::new("mostrar-mais", rotulo).on_click(move |_, _, cx| {
+                                e.update(cx, |v, cx| {
+                                    v.limite += vm::PAGINA;
+                                    cx.notify();
+                                })
+                            }),
+                        )
+                    })),
             )
             .child(
                 div()
@@ -383,10 +441,7 @@ impl CerberusView {
                     .overflow_y_scroll()
                     .child(self.inspector(&visiveis, cx)),
             );
-        pagina
-            .child(self.kpis(d))
-            .child(div().flex().child(filtro))
-            .fill_child(corpo)
+        pagina.child(self.kpis(d)).child(filtros).fill_child(corpo)
     }
 
     fn tela_guardas(&self, cx: &mut Context<Self>) -> Page {
@@ -411,31 +466,20 @@ impl CerberusView {
             }
             pagina = pagina.child(cartao);
         }
+        let p = palette(cx);
         for cab in CABECAS {
             let linhas = vm::guardas_da_cabeca(&d.guardas, cab);
-            let colunas = COLUNAS_GUARDAS
-                .iter()
-                .map(|n| (SharedString::from(*n), Align::Start))
-                .collect::<Vec<_>>();
-            let mut tabela = DataTable::new(colunas).empty("Nenhuma guarda registrada");
-            for l in &linhas {
-                tabela = tabela.row(
-                    [
-                        l.id.clone(),
-                        l.tipo.clone(),
-                        l.momentos.clone(),
-                        l.cmd.clone(),
-                    ]
-                    .into_iter()
-                    .map(SharedString::from),
-                );
+            let mut cartao = Card::new()
+                .title(cab.nome())
+                .meta(format!("{} guardas", linhas.len()));
+            if linhas.is_empty() {
+                cartao = cartao.child(EmptyState::new("Nenhuma guarda registrada"));
             }
-            pagina = pagina.child(
-                Card::new()
-                    .title(cab.nome())
-                    .meta(format!("{} guardas", linhas.len()))
-                    .child(tabela),
-            );
+            let mut lista = div().flex().flex_col();
+            for l in &linhas {
+                lista = lista.child(cabecas::linha_da_guarda(l, p));
+            }
+            pagina = pagina.child(cartao.child(lista));
         }
         pagina
     }
@@ -523,6 +567,7 @@ impl CerberusView {
         }
         match tela {
             Tela::Vereditos => self.tela_vereditos(cx).into_any_element(),
+            Tela::Cabecas => self.tela_cabecas(cx).into_any_element(),
             Tela::Guardas => self.tela_guardas(cx).into_any_element(),
             Tela::Modos => self.tela_modos(cx).into_any_element(),
             Tela::Configuracoes => self.tela_config(cx).into_any_element(),

@@ -42,9 +42,10 @@ fn tarefa_descarta_geracao_velha() {
 #[test]
 fn telas_na_ordem_do_trilho() {
     assert_eq!(tela_da_tecla("1", false), Some(Tela::Vereditos));
-    assert_eq!(tela_da_tecla("6", false), Some(Tela::Configuracoes));
+    assert_eq!(tela_da_tecla("2", false), Some(Tela::Cabecas));
+    assert_eq!(tela_da_tecla("7", false), Some(Tela::Configuracoes));
     assert_eq!(tela_da_tecla("0", false), None);
-    assert_eq!(tela_da_tecla("7", false), None);
+    assert_eq!(tela_da_tecla("8", false), None);
     assert_eq!(tela_da_tecla("a", false), None);
     for t in Tela::TODAS {
         assert_eq!(Tela::de_rotulo(t.rotulo()), Some(t));
@@ -60,15 +61,69 @@ fn atalho_de_tela_nao_vale_com_campo_focado() {
 }
 
 #[test]
-fn filtro_olha_o_efeito() {
+fn filtro_olha_a_cabeca_e_o_efeito() {
     let barra = registro("t", "porta", "g", "barra");
-    let aviso = registro("t", "porta", "g", "aviso");
-    assert!(Filtro::Barrados.aceita(&barra) && !Filtro::Barrados.aceita(&aviso));
-    assert!(Filtro::Avisos.aceita(&aviso) && !Filtro::Avisos.aceita(&barra));
-    assert!(Filtro::Todos.aceita(&barra));
-    assert_eq!(Filtro::de_indice(2), Filtro::Avisos);
-    assert_eq!(Filtro::de_indice(9), Filtro::Todos);
-    assert_eq!(Filtro::Barrados.indice(), 1);
+    let aviso = registro("t", "limiar", "g", "aviso");
+    let barrados = Filtro::TODOS.com_efeito(Some("barra"));
+    assert!(barrados.aceita(&barra) && !barrados.aceita(&aviso));
+    let limiar = Filtro::TODOS.com_indice_da_cabeca(2);
+    assert_eq!(limiar.cabeca, Some(Cabeca::Limiar));
+    assert!(limiar.aceita(&aviso) && !limiar.aceita(&barra));
+    assert!(!limiar.com_efeito(Some("barra")).aceita(&aviso));
+    assert!(Filtro::TODOS.aceita(&barra) && !Filtro::TODOS.ativo());
+    assert_eq!(
+        Filtro::TODOS.com_indice_do_efeito(4).efeito,
+        Some("liberado")
+    );
+    assert_eq!(Filtro::TODOS.com_indice_do_efeito(9), Filtro::TODOS);
+    assert_eq!(barrados.indice_do_efeito(), 3);
+    assert_eq!(limiar.indice_da_cabeca(), 2);
+    assert_eq!(Filtro::TODOS.indice_da_cabeca(), 0);
+}
+
+#[test]
+fn opcoes_do_filtro_com_contagem() {
+    let hist = vec![
+        registro("1", "porta", "a", "barra"),
+        registro("2", "porta", "b", "ok"),
+        registro("3", "vigilia", "c", "barra"),
+    ];
+    assert_eq!(
+        opcoes_de_cabeca(&hist),
+        ["Todas", "Porta 2", "Limiar 0", "Vigília 1"]
+    );
+    assert_eq!(
+        opcoes_de_efeito(&hist),
+        ["Todos", "Passa 1", "Aviso 0", "Barrado 2", "Liberado 0"]
+    );
+    assert_eq!(vazio_do_historico(&[]), "Nenhum veredito ainda");
+    assert_eq!(vazio_do_historico(&hist), "Nenhum veredito com este filtro");
+}
+
+#[test]
+fn historico_em_paginas_de_50() {
+    assert_eq!(mostrar_mais(30, PAGINA), None);
+    assert_eq!(mostrar_mais(50, PAGINA), None);
+    assert_eq!(
+        mostrar_mais(70, PAGINA).as_deref(),
+        Some("Mostrar mais 20 de 20")
+    );
+    assert_eq!(
+        mostrar_mais(170, PAGINA).as_deref(),
+        Some("Mostrar mais 50 de 120")
+    );
+}
+
+#[test]
+fn veredito_mudado_pelo_modo_diz_o_que_a_guarda_disse() {
+    let mut r = registro("t", "porta", "g", "liberado");
+    r.insert("resultado".to_owned(), json!("barra"));
+    assert_eq!(rotulo_com_resultado(&r), "liberado (disse barra)");
+    assert_eq!(linha_veredito(&r).tom, Tone::Info);
+    assert_eq!(
+        rotulo_com_resultado(&registro("t", "porta", "g", "ok")),
+        "passa"
+    );
 }
 
 #[test]
@@ -150,8 +205,8 @@ fn visiveis_do_mais_novo_e_selecao() {
         registro("2", "porta", "b", "ok"),
         registro("3", "porta", "c", "barra"),
     ];
-    assert_eq!(visiveis(&hist, Filtro::Todos), vec![2, 1, 0]);
-    let barrados = visiveis(&hist, Filtro::Barrados);
+    assert_eq!(visiveis(&hist, Filtro::TODOS), vec![2, 1, 0]);
+    let barrados = visiveis(&hist, Filtro::TODOS.com_efeito(Some("barra")));
     assert_eq!(barrados, vec![2, 0]);
     let alvo = chave(&hist[0]);
     assert_eq!(posicao_da_selecao(&hist, &barrados, Some(&alvo)), Some(1));
@@ -199,7 +254,8 @@ fn guardas_por_cabeca() {
         guarda(
             Cabeca::Limiar,
             "l1",
-            json!({"tipo": "regra", "momentos": ["push"]}),
+            json!({"tipo": "regra", "momentos": ["push"], "dono": "vigilia", "titulo": "Regra",
+                   "descricao": " Confere o DONE. ", "origem": "reference/vigilia.md"}),
         ),
     ];
     let porta = guardas_da_cabeca(&guardas, Cabeca::Porta);
@@ -207,12 +263,26 @@ fn guardas_por_cabeca() {
         porta,
         vec![LinhaGuarda {
             id: "p1".to_owned(),
+            titulo: "p1".to_owned(),
             tipo: "exec".to_owned(),
+            tipo_rotulo: "executa".to_owned(),
             momentos: "push, done".to_owned(),
             cmd: "checks/p1.sh -q".to_owned(),
+            mantida_por: None,
+            descricao: None,
+            origem: None,
         }]
     );
-    assert_eq!(guardas_da_cabeca(&guardas, Cabeca::Limiar)[0].cmd, "—");
+    let l1 = &guardas_da_cabeca(&guardas, Cabeca::Limiar)[0];
+    assert_eq!(l1.cmd, "—");
+    assert_eq!(l1.titulo, "Regra");
+    assert_eq!(l1.tipo_rotulo, "só regra escrita");
+    assert_eq!(
+        l1.mantida_por.as_deref(),
+        Some("regra mantida pela Vigília")
+    );
+    assert_eq!(l1.descricao.as_deref(), Some("Confere o DONE."));
+    assert_eq!(l1.origem.as_deref(), Some("reference/vigilia.md"));
     assert!(guardas_da_cabeca(&guardas, Cabeca::Vigilia).is_empty());
 }
 

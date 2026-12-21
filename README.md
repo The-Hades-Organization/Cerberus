@@ -12,8 +12,14 @@ Cerberus: ferramenta do Hades, reescrita em Rust.
 
 - **CLI:** o binário `cerberus` cobre os comandos do Cerberus do Hades. A paridade com a versão em TypeScript roda no
   CI e trava o merge quando diverge: CLI 78 casos, Porta 66, Limiar 106, Ensaio 3 e Vigília 105.
-- **App:** o `cerberus-app` tem as 6 telas (Vereditos, Guardas, Modos, Exceções, Testar guarda e Configurações) e
-  entra no painel do Hades pelo contrato `FerramentaEmbutida` do Hades-UI v0.3.0.
+- **App:** o `cerberus-app` tem as 7 telas (Vereditos, Cabeças, Guardas, Modos, Exceções, Testar guarda e
+  Configurações) e entra no painel do Hades pelo contrato `FerramentaEmbutida` do Hades-UI v0.3.0. Cobre o que a
+  página Cerberus do painel web mostra: o histórico filtra por cabeça e por efeito, em páginas de 50; a tela Cabeças
+  traz o cartão de cada cabeça (traço dos últimos 48 vereditos, último veredito, regras só escritas, atalho para o
+  modo), o que a Porta deixou sair hoje (UTC), a última avaliação de cada plugin no Limiar, a calibração das guardas
+  executáveis da Vigília e o que cada guarda barrou; a tela Guardas mostra título, descrição, origem e quem mantém
+  cada regra. Os blocos de cabeça trazidos por plugin (`ui/cerberus/<cabeça>.js`) não rodam no app: são JavaScript do
+  painel web.
 - **Ligar no Hades:** com `HADES_CERBERUS_IMPL=rust` (Configurações, grupo Cerberus), o `hades cerberus …` passa a chamar
   o binário `cerberus` do `HADES_CERBERUS_BIN` ou do PATH. O padrão `ts` segue usando a versão em TypeScript.
 

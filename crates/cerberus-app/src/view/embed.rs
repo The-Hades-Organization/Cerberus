@@ -20,6 +20,7 @@ const fn tela_info(t: Tela) -> TelaInfo {
 /// As telas do trilho próprio, na mesma ordem.
 const TELAS: &[TelaInfo] = &[
     tela_info(Tela::Vereditos),
+    tela_info(Tela::Cabecas),
     tela_info(Tela::Guardas),
     tela_info(Tela::Modos),
     tela_info(Tela::Excecoes),
@@ -30,6 +31,7 @@ const TELAS: &[TelaInfo] = &[
 /// As telas quando as Configurações vêm do painel.
 const TELAS_INTEGRADO: &[TelaInfo] = &[
     tela_info(Tela::Vereditos),
+    tela_info(Tela::Cabecas),
     tela_info(Tela::Guardas),
     tela_info(Tela::Modos),
     tela_info(Tela::Excecoes),
@@ -212,11 +214,12 @@ impl FerramentaEmbutida for CerberusView {
         match comando {
             RECARREGAR => self.forcar_recarga(cx),
             FILTRO_TODOS | FILTRO_BARRADOS | FILTRO_AVISOS => {
-                self.filtro = match comando {
-                    FILTRO_BARRADOS => Filtro::Barrados,
-                    FILTRO_AVISOS => Filtro::Avisos,
-                    _ => Filtro::Todos,
+                let filtro = match comando {
+                    FILTRO_BARRADOS => self.filtro.com_efeito(Some("barra")),
+                    FILTRO_AVISOS => self.filtro.com_efeito(Some("aviso")),
+                    _ => Filtro::TODOS,
                 };
+                self.filtrar(filtro);
                 cx.notify();
             }
             CRIAR_EXCECAO => self.criar_excecao_da_selecao(cx),
