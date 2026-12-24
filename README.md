@@ -1,45 +1,49 @@
 # Cerberus
 
-Cerberus: ferramenta do Hades, reescrita em Rust.
+**English** · [Português (Brasil)](README.pt-BR.md)
+
+Cerberus: a Hades tool, rewritten in Rust.
 
 ## Crates
 
-- `crates/cerberus-core`: regra de negócio, sem interface.
-- `crates/cerberus-cli`: binário `cerberus` (clap).
-- `crates/cerberus-app`: view gpui exportada e binário `cerberus-app`.
+- `crates/cerberus-core`: business rules, no interface.
+- `crates/cerberus-cli`: the `cerberus` binary (clap).
+- `crates/cerberus-app`: exported gpui view and the `cerberus-app` binary.
 
-## Estado
+## Status
 
-- **CLI:** o binário `cerberus` cobre os comandos do Cerberus do Hades. A paridade com a versão em TypeScript roda no
-  CI e trava o merge quando diverge: CLI 78 casos, Porta 66, Limiar 106, Ensaio 3 e Vigília 105.
-- **App:** o `cerberus-app` tem as 7 telas (Vereditos, Cabeças, Guardas, Modos, Exceções, Testar guarda e
-  Configurações) e entra no painel do Hades pelo contrato `FerramentaEmbutida` do Hades-UI v0.3.0. Cobre o que a
-  página Cerberus do painel web mostra: o histórico filtra por cabeça e por efeito, em páginas de 50; a tela Cabeças
-  traz o cartão de cada cabeça (traço dos últimos 48 vereditos, último veredito, regras só escritas, atalho para o
-  modo), o que a Porta deixou sair hoje (UTC), a última avaliação de cada plugin no Limiar, a calibração das guardas
-  executáveis da Vigília e o que cada guarda barrou; a tela Guardas mostra título, descrição, origem e quem mantém
-  cada regra. Os blocos de cabeça trazidos por plugin (`ui/cerberus/<cabeça>.js`) não rodam no app: são JavaScript do
-  painel web.
-- **Ligar no Hades:** com `HADES_CERBERUS_IMPL=rust` (Configurações, grupo Cerberus), o `hades cerberus …` passa a chamar
-  o binário `cerberus` do `HADES_CERBERUS_BIN` ou do PATH. O padrão `ts` segue usando a versão em TypeScript.
+- **CLI:** the `cerberus` binary covers the commands of the Cerberus in Hades. Parity with the TypeScript version runs
+  in CI and blocks the merge when they diverge: CLI 78 cases, Porta (door) 66, Limiar (threshold) 106, Ensaio (dry run)
+  3 and Vigília (watch) 105.
+- **App:** `cerberus-app` has the 7 screens: Vereditos (verdicts), Cabeças (heads), Guardas (guards), Modos (modes),
+  Exceções (exceptions), Testar guarda (test a guard) and Configurações (settings). It plugs into the Hades panel
+  through the `FerramentaEmbutida` contract of Hades-UI v0.3.0. It covers what the Cerberus page of the web panel
+  shows. The history filters by head and by effect, in pages of 50. The Cabeças screen has a card for each head (a
+  trace of the last 48 verdicts, the last verdict, rules that are only written down, a shortcut to the mode), what
+  Porta let out today (UTC), the last evaluation of each plugin in Limiar, the calibration of Vigília's executable
+  guards and what each guard blocked. The Guardas screen shows the title, description, origin and maintainer of each
+  rule. The head blocks supplied by plugins (`ui/cerberus/<head>.js`) do not run in the app: they are JavaScript for
+  the web panel.
+- **Enable it in Hades:** with `HADES_CERBERUS_IMPL=rust` (Configurações, Cerberus group), `hades cerberus …` calls the
+  `cerberus` binary from `HADES_CERBERUS_BIN` or from PATH. The default `ts` keeps using the TypeScript version.
 
-## Capturas
+## Screenshots
 
-O `cerberus-app` nos temas claro e escuro. Os dados são fictícios, montados num HOME de exemplo.
+`cerberus-app` in the light and dark themes. The data is fictional, set up in a sample HOME.
 
-| Tela | Claro | Escuro |
+| Screen | Light | Dark |
 | --- | --- | --- |
-| Vereditos, com o inspector aberto num barrado e a evidência mascarada | ![Vereditos, tema claro](docs/identidade/cerberus-vereditos-claro.png) | ![Vereditos, tema escuro](docs/identidade/cerberus-vereditos-escuro.png) |
-| Guardas, agrupadas por cabeça | ![Guardas, tema claro](docs/identidade/cerberus-guardas-claro.png) | ![Guardas, tema escuro](docs/identidade/cerberus-guardas-escuro.png) |
-| Modos, com o valor efetivo e a origem | ![Modos, tema claro](docs/identidade/cerberus-modos-claro.png) | ![Modos, tema escuro](docs/identidade/cerberus-modos-escuro.png) |
-| Exceções, com o formulário de abertura preenchido | ![Exceções, tema claro](docs/identidade/cerberus-excecoes-claro.png) | ![Exceções, tema escuro](docs/identidade/cerberus-excecoes-escuro.png) |
-| Testar guarda, com o veredito de um ensaio | ![Testar guarda, tema claro](docs/identidade/cerberus-testar-claro.png) | ![Testar guarda, tema escuro](docs/identidade/cerberus-testar-escuro.png) |
-| Configurações | ![Configurações, tema claro](docs/identidade/cerberus-configuracoes-claro.png) | ![Configurações, tema escuro](docs/identidade/cerberus-configuracoes-escuro.png) |
+| Vereditos (verdicts), with the inspector open on a blocked one and the evidence masked | ![Vereditos, light theme](docs/identidade/cerberus-vereditos-claro.png) | ![Vereditos, dark theme](docs/identidade/cerberus-vereditos-escuro.png) |
+| Guardas (guards), grouped by head | ![Guardas, light theme](docs/identidade/cerberus-guardas-claro.png) | ![Guardas, dark theme](docs/identidade/cerberus-guardas-escuro.png) |
+| Modos (modes), with the effective value and its origin | ![Modos, light theme](docs/identidade/cerberus-modos-claro.png) | ![Modos, dark theme](docs/identidade/cerberus-modos-escuro.png) |
+| Exceções (exceptions), with the opening form filled in | ![Exceções, light theme](docs/identidade/cerberus-excecoes-claro.png) | ![Exceções, dark theme](docs/identidade/cerberus-excecoes-escuro.png) |
+| Testar guarda (test a guard), with the verdict of a dry run | ![Testar guarda, light theme](docs/identidade/cerberus-testar-claro.png) | ![Testar guarda, dark theme](docs/identidade/cerberus-testar-escuro.png) |
+| Configurações (settings) | ![Configurações, light theme](docs/identidade/cerberus-configuracoes-claro.png) | ![Configurações, dark theme](docs/identidade/cerberus-configuracoes-escuro.png) |
 
-## Relação com o Hades-Skill
+## Relationship with Hades-Skill
 
-Faz parte da reescrita em Rust das ferramentas do [Hades-Skill](https://github.com/The-Hades-Organization/Hades-Skill). O Hades-Skill continua sendo a fonte até o corte, quando passa a chamar o binário.
+This is part of the Rust rewrite of the [Hades-Skill](https://github.com/The-Hades-Organization/Hades-Skill) tools. Hades-Skill remains the source until the cutover, when it starts calling the binary.
 
-## Licença
+## License
 
-MIT. Veja `LICENSE`.
+MIT. See `LICENSE`.
